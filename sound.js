@@ -45,14 +45,15 @@ function synth(A,out){
 
 // Sound is on by default. Browsers hold audio back until the visitor clicks or presses a key,
 // so ready() says whether it may play yet and arm() starts it with the first gesture.
-const SND=(()=>{let A,S,on=true,last={},V=null;try{on=localStorage.sound!=='off'}catch{}if(matchMedia('(prefers-reduced-motion:reduce)').matches)on=false;
- const make=()=>{if(!A){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;A=new C;const g=A.createGain();g.gain.value=.8;g.connect(A.destination);S=synth(A,g)}return S};
+// `on` is what the visitor wants, `heard` is whether the browser really lets it play; watch() reports changes.
+const SND=(()=>{let A,S,on=true,last={},V=null,tell=()=>{};try{on=localStorage.sound!=='off'}catch{}if(matchMedia('(prefers-reduced-motion:reduce)').matches)on=false;
+ const make=()=>{if(!A){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;A=new C;A.addEventListener('statechange',()=>tell());const g=A.createGain();g.gain.value=.8;g.connect(A.destination);S=synth(A,g)}return S};
  const wake=()=>{if(make()&&A.state!=='running')A.resume().catch(()=>{});return S},live=()=>on&&S&&A.state==='running'&&!document.hidden;
  document.addEventListener('visibilitychange',()=>{if(A)document.hidden?A.suspend():on&&A.resume()});
- return{get on(){return on},wake,
+ return{get on(){return on},get heard(){return on&&A?.state==='running'},watch(f){tell=f;f()},wake,
   async ready(){if(!on||!make())return false;wake();for(let i=0;i<6&&A.state!=='running';i++)await new Promise(r=>setTimeout(r,40));return A.state==='running'},
-  arm(){const f=()=>{['click','keydown','pointerup'].forEach(e=>removeEventListener(e,f,true));if(on){wake();S?.bed(true)}};['click','keydown','pointerup'].forEach(e=>addEventListener(e,f,true))},
+  arm(){const f=e=>{if(e.target.closest?.('#sb'))return;['click','keydown','pointerup'].forEach(e=>removeEventListener(e,f,true));if(on&&wake())S.bed(true)};['click','keydown','pointerup'].forEach(e=>addEventListener(e,f,true))},
   play(k,a,gap=60){if(!live())return;const n=performance.now();if(n-(last[k]||-1e9)<gap)return;last[k]=n;S[k](a)},
   depth:v=>S?.depth(v),
   load(){V?.stop();V=on&&A?.state==='running'?S.load():null;return{set:v=>V?.set(v),hit(){V?.hit();V=null;if(on)setTimeout(()=>on&&S?.bed(true),1800)}}},
-  set(v){on=v;try{localStorage.sound=v?'on':'off'}catch{}if(!v){V?.stop();V=null;S?.bed(false);return}if(wake()){S.sonar();S.bed(true)}}}})();
+  set(v){on=v;try{localStorage.sound=v?'on':'off'}catch{}if(!v){V?.stop();V=null;S?.bed(false);tell();return}if(wake()){S.sonar();S.bed(true)}tell()}}})();
